@@ -1,0 +1,19 @@
+{
+  "name": "Hair Club — Análise Capilar",
+  "short_name": "Hair Club",
+  "description": "Protótipo demonstrável de análise capilar assistida por IA para salões de beleza.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F4",
+  "theme_color": "#5B2333",
+  "orientation": "portrait",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
