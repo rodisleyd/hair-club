@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import { DM_Sans, Playfair_Display } from 'next/font/google';
 import './globals.css';
 import { SalonProvider } from '@/lib/store';
+import { AuthProvider } from '@/lib/auth';
+import { LoginGate } from '@/components/LoginGate';
 import { AppShell } from '@/components/AppShell';
 
 const dmSans = DM_Sans({
@@ -45,7 +47,11 @@ export default function RootLayout({
     <html lang="pt-BR" className={`${dmSans.variable} ${playfair.variable}`}>
       <body className="font-sans antialiased min-h-screen">
         <SalonProvider>
-          <AppShell>{children}</AppShell>
+          <AuthProvider>
+            <LoginGate>
+              <AppShell>{children}</AppShell>
+            </LoginGate>
+          </AuthProvider>
         </SalonProvider>
       </body>
     </html>

@@ -3,8 +3,9 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Sparkles, ShoppingBag, SlidersHorizontal } from 'lucide-react';
+import { Home, LogOut, Sparkles, ShoppingBag, SlidersHorizontal } from 'lucide-react';
 import { useSalon } from '@/lib/store';
+import { useAuth, USER_ROLE_LABELS } from '@/lib/auth';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Início', icon: Home },
@@ -16,6 +17,7 @@ const NAV_ITEMS = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { settings } = useSalon();
+  const { user, logout } = useAuth();
 
   const initials = settings.name
     .split(/\s+/)
@@ -82,11 +84,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="p-4 m-3 rounded-xl bg-[var(--surface-bg)] border border-[var(--surface-border)] text-xs text-[var(--text-muted)]">
-          <p className="font-semibold text-[var(--text-main)]">Modo protótipo</p>
-          <p className="mt-1 leading-relaxed">
-            Identidade, cores e produtos podem ser trocados ao vivo na aba Salão.
-          </p>
+        <div className="p-4 m-3 rounded-xl bg-[var(--surface-bg)] border border-[var(--surface-border)] space-y-2.5">
+          {user && (
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[var(--text-main)] truncate">
+                {user.name}
+              </p>
+              <p className="text-[11px] text-[var(--text-muted)] truncate">
+                {USER_ROLE_LABELS[user.role]}
+              </p>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={logout}
+            className="w-full min-h-[38px] rounded-lg bg-white border border-[var(--surface-border)] text-xs font-semibold text-[var(--text-main)] inline-flex items-center justify-center gap-1.5 cursor-pointer hover:border-[var(--salon-secondary)]"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sair
+          </button>
         </div>
       </aside>
 
@@ -119,16 +135,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </Link>
 
-          <span
-            className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full border"
-            style={{
-              borderColor: 'var(--salon-secondary)',
-              color: 'var(--salon-primary)',
-              backgroundColor: 'color-mix(in srgb, var(--salon-secondary) 16%, white)',
-            }}
+          <button
+            type="button"
+            onClick={logout}
+            className="shrink-0 min-h-[38px] px-3 rounded-full border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs font-semibold text-[var(--text-main)] inline-flex items-center gap-1.5 cursor-pointer"
+            aria-label="Sair"
           >
-            Demo
-          </span>
+            <LogOut className="h-3.5 w-3.5" />
+            Sair
+          </button>
         </header>
 
         <main className="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 py-6 pb-28 md:pb-12">
