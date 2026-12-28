@@ -32,6 +32,10 @@ interface AuthContextValue {
     password: string;
     role: UserRole;
   }) => Promise<{ ok: boolean; error?: string }>;
+  loginWithGoogleDemo: (params: {
+    name: string;
+    email: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
   logout: () => void;
 }
 
@@ -204,6 +208,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   };
 
+  const loginWithGoogleDemo = async (params: { name: string; email: string }) => {
+    const email = params.email.trim().toLowerCase();
+    const name = params.name.trim() || 'Usuária Google';
+    if (!email.includes('@')) {
+      return { ok: false, error: 'Informe um e-mail Google válido.' };
+    }
+    const accounts = readAccounts();
+    let target = accounts.find((a) => a.email.toLowerCase() === email);
+    if (!target) {
+      target = {
+        id: `user-google-${Date.now()}`,
+        name,
+        email,
+        role: 'professional',
+        createdAt: new Date().toISOString(),
+        passwordHash: 'oauth-google-demo',
+      };
+      writeAccounts([target, ...accounts]);
+    }
+    const publicUser = toPublicUser(target);
+    setUser(publicUser);
+    try {
+      window.localStorage.setItem(SESSION_KEY, target.id);
+    } catch {
+      // ignora erro de gravação
+    }
+    return { ok: true };
+  };
+
   const logout = () => {
     setUser(null);
     try {
@@ -214,7 +247,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, ready, login, register, logout }}>
+    <AuthContext.Provider
+      value={{ user, ready, login, register, loginWithGoogleDemo, logout }}
+    >
       {children}
     </AuthContext.Provider>
   );
