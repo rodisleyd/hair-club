@@ -6,7 +6,15 @@ import { useAuth, type UserRole } from '@/lib/auth';
 import { useSalon } from '@/lib/store';
 
 export function LoginGate({ children }: { children: React.ReactNode }) {
-  const { user, ready, login, register, loginWithGoogleDemo } = useAuth();
+  const {
+    user,
+    ready,
+    isSupabaseMode,
+    login,
+    register,
+    loginWithGoogle,
+    loginWithGoogleDemo,
+  } = useAuth();
   const { settings } = useSalon();
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -17,6 +25,7 @@ export function LoginGate({ children }: { children: React.ReactNode }) {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
   const [googleOpen, setGoogleOpen] = useState(false);
   const [googleName, setGoogleName] = useState('Ana Clara (Google Demo)');
   const [googleEmail, setGoogleEmail] = useState('ana.google@gmail.com');
@@ -49,6 +58,7 @@ export function LoginGate({ children }: { children: React.ReactNode }) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setInfo('');
     setBusy(true);
     try {
       const result =
@@ -57,10 +67,29 @@ export function LoginGate({ children }: { children: React.ReactNode }) {
           : await register({ name, email, password, role });
       if (!result.ok) {
         setError(result.error || 'Não foi possível entrar.');
+      } else if ('info' in result && typeof result.info === 'string' && result.info) {
+        setInfo(result.info);
+        setMode('login');
       }
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleGoogleClick = async () => {
+    setError('');
+    setInfo('');
+    if (isSupabaseMode) {
+      setBusy(true);
+      try {
+        const res = await loginWithGoogle();
+        if (!res.ok) setError(res.error || 'Erro ao iniciar login com Google.');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    setGoogleOpen(true);
   };
 
   const fillDemo = (demoEmail: string) => {
@@ -228,6 +257,12 @@ export function LoginGate({ children }: { children: React.ReactNode }) {
               </label>
             )}
 
+            {info && (
+              <p className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5">
+                {info}
+              </p>
+            )}
+
             {error && (
               <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
                 {error}
@@ -267,11 +302,9 @@ export function LoginGate({ children }: { children: React.ReactNode }) {
             {!googleOpen ? (
               <button
                 type="button"
-                onClick={() => {
-                  setGoogleOpen(true);
-                  setError('');
-                }}
-                className="w-full min-h-[48px] rounded-2xl bg-white border border-[var(--surface-border)] hover:border-[var(--salon-secondary)] text-sm font-semibold text-[var(--text-main)] inline-flex items-center justify-center gap-2.5 transition cursor-pointer"
+                disabled={busy}
+                onClick={() => void handleGoogleClick()}
+                className="w-full min-h-[48px] rounded-2xl bg-white border border-[var(--surface-border)] hover:border-[var(--salon-secondary)] text-sm font-semibold text-[var(--text-main)] inline-flex items-center justify-center gap-2.5 transition cursor-pointer disabled:opacity-70"
               >
                 <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -342,33 +375,36 @@ export function LoginGate({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
-          {/* Acessos rápidos para demonstração */}
-          <div className="pt-3 border-t border-[var(--surface-border)] space-y-2.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] text-center">
-              Acessos de demonstração (senha: 123456)
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => fillDemo('camila@hairclub.demo')}
-                className="min-h-[40px] px-3 rounded-xl bg-[var(--surface-bg)] border border-[var(--surface-border)] text-xs font-medium text-[var(--text-main)] cursor-pointer hover:border-[var(--salon-secondary)]"
-              >
-                Administradora
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo('profissional@hairclub.demo')}
-                className="min-h-[40px] px-3 rounded-xl bg-[var(--surface-bg)] border border-[var(--surface-border)] text-xs font-medium text-[var(--text-main)] cursor-pointer hover:border-[var(--salon-secondary)]"
-              >
-                Profissional
-              </button>
+          {/* Acessos rápidos apenas em modo local */}
+          {!isSupabaseMode && (
+            <div className="pt-3 border-t border-[var(--surface-border)] space-y-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] text-center">
+                Acessos de demonstração (senha: 123456)
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => fillDemo('camila@hairclub.demo')}
+                  className="min-h-[40px] px-3 rounded-xl bg-[var(--surface-bg)] border border-[var(--surface-border)] text-xs font-medium text-[var(--text-main)] cursor-pointer hover:border-[var(--salon-secondary)]"
+                >
+                  Administradora
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fillDemo('profissional@hairclub.demo')}
+                  className="min-h-[40px] px-3 rounded-xl bg-[var(--surface-bg)] border border-[var(--surface-border)] text-xs font-medium text-[var(--text-main)] cursor-pointer hover:border-[var(--salon-secondary)]"
+                >
+                  Profissional
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         <p className="text-center text-[11px] text-[var(--text-muted)] leading-relaxed">
-          Modo protótipo: contas e senhas (com hash SHA-256) ficam salvas
-          apenas neste dispositivo.
+          {isSupabaseMode
+            ? 'Acesso seguro conectado ao Supabase.'
+            : 'Modo protótipo: contas e senhas (com hash SHA-256) ficam salvas apenas neste dispositivo.'}
         </p>
       </div>
     </div>

@@ -16,7 +16,6 @@ import {
 import { useSalon } from '@/lib/store';
 import { formatKb, validateAndCompressPhoto } from '@/lib/image-compress';
 import { buildDemoReport } from '@/lib/demo-report';
-import { saveStoredReport } from '@/lib/reports-storage';
 import type { HairReport } from '@/lib/report-schema';
 import type {
   HairQuestionnaire,
@@ -105,7 +104,7 @@ const STEP_LABELS = ['Cliente', 'Fotos', 'Questionário', 'Processando'];
 
 export default function NovaAnalisePage() {
   const router = useRouter();
-  const { settings, analyses, setAnalyses } = useSalon();
+  const { settings, saveAnalysisReport } = useSalon();
   const [step, setStep] = useState<Step>(1);
 
   // Passo 1: Cliente e consentimento
@@ -176,17 +175,17 @@ export default function NovaAnalisePage() {
     });
   };
 
-  const persistAndRedirect = (
+  const persistAndRedirect = async (
     mode: 'ai' | 'demo',
     report: HairReport,
     demoReason?: string,
   ) => {
-    const id = `analise-${Date.now()}`;
+    const tempId = `analise-${Date.now()}`;
     const displayName = clientName.trim() || 'Cliente (demonstração)';
     const createdAt = new Date().toISOString();
 
-    saveStoredReport({
-      id,
+    const savedId = await saveAnalysisReport({
+      id: tempId,
       salon_id: settings.salon_id,
       clientName: displayName,
       mainGoal: questionnaire.mainGoal,
@@ -197,22 +196,7 @@ export default function NovaAnalisePage() {
       report,
     });
 
-    setAnalyses([
-      {
-        id,
-        salon_id: settings.salon_id,
-        clientName: displayName,
-        curlPattern: report.hairType.curlPattern,
-        confidence: report.hairType.confidence,
-        mainGoal: questionnaire.mainGoal,
-        createdAt,
-        mode,
-        status: 'concluida',
-      },
-      ...analyses,
-    ]);
-
-    router.push(`/relatorio/${id}`);
+    router.push(`/relatorio/${savedId}`);
   };
 
   const runProcessingPreview = async () => {
@@ -255,7 +239,7 @@ export default function NovaAnalisePage() {
       };
 
       setStageIndex(2);
-      persistAndRedirect(data.mode, data.report, data.demoReason);
+      await persistAndRedirect(data.mode, data.report, data.demoReason);
     } catch (err) {
       window.clearTimeout(t1);
       window.clearTimeout(t2);

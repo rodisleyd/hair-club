@@ -1,6 +1,11 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import type { User } from '@supabase/supabase-js';
+import {
+  getSupabaseBrowserClient,
+  isSupabaseConfigured,
+} from './supabase/client';
 
 export type UserRole = 'admin' | 'professional' | 'assistant';
 
@@ -25,24 +30,45 @@ interface StoredAccount extends AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   ready: boolean;
+  isSupabaseMode: boolean;
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   register: (params: {
     name: string;
     email: string;
     password: string;
     role: UserRole;
-  }) => Promise<{ ok: boolean; error?: string }>;
+  }) => Promise<{ ok: boolean; error?: string; info?: string }>;
+  loginWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
   loginWithGoogleDemo: (params: {
     name: string;
     email: string;
   }) => Promise<{ ok: boolean; error?: string }>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const ACCOUNTS_KEY = 'prototipo_salao_accounts_v1';
 const SESSION_KEY = 'prototipo_salao_session_v1';
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+function mapSupabaseUser(supaUser: User): AuthUser {
+  const displayName =
+    (typeof supaUser.user_metadata?.full_name === 'string' &&
+      supaUser.user_metadata.full_name.trim()) ||
+    (typeof supaUser.user_metadata?.name === 'string' &&
+      supaUser.user_metadata.name.trim()) ||
+    supaUser.email?.split('@')[0] ||
+    'Usuária';
+
+  return {
+    id: supaUser.id,
+    name: displayName,
+    email: supaUser.email ?? '',
+    // Papel visual padrão; permissões reais são sempre validadas no Postgres/RLS
+    role: 'admin',
+    createdAt: supaUser.created_at ?? new Date().toISOString(),
+  };
+}
 
 async function hashPassword(password: string): Promise<string> {
   if (typeof window !== 'undefined' && window.crypto?.subtle) {
@@ -52,7 +78,6 @@ async function hashPassword(password: string): Promise<string> {
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
   }
-  // Fallback simples caso Web Crypto não esteja disponível
   return `fb:${btoa(unescape(encodeURIComponent(password)))}`;
 }
 
@@ -93,7 +118,7 @@ function writeAccounts(accounts: StoredAccount[]): void {
   try {
     window.localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
   } catch {
-    // ignora falha de armazenamento
+    // ignora erro de armazenamento
   }
 }
 
@@ -108,10 +133,38 @@ function toPublicUser(acc: StoredAccount): AuthUser {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const isSupabaseMode = isSupabaseConfigured();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      let active = true;
+      supabase.auth
+        .getSession()
+        .then(({ data }) => {
+          if (!active) return;
+          setUser(data.session?.user ? mapSupabaseUser(data.session.user) : null);
+          setReady(true);
+        })
+        .catch(() => {
+          if (active) setReady(true);
+        });
+
+      const {
+        data: { subscription },
+      } = supabase.auth.onAuthStateChange((_event, session) => {
+        setUser(session?.user ? mapSupabaseUser(session.user) : null);
+      });
+
+      return () => {
+        active = false;
+        subscription.unsubscribe();
+      };
+    }
+
+    // Fallback local (quando Supabase não está configurado)
     let active = true;
     (async () => {
       let accounts = readAccounts();
@@ -126,7 +179,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (found && active) setUser(toPublicUser(found));
         }
       } catch {
-        // ignora erro de leitura
+        // ignora erro
       }
       if (active) setReady(true);
     })();
@@ -140,6 +193,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!normalized || !password) {
       return { ok: false, error: 'Informe e-mail e senha.' };
     }
+
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: normalized,
+        password,
+      });
+      if (error) {
+        return {
+          ok: false,
+          error:
+            error.message === 'Invalid login credentials'
+              ? 'E-mail ou senha incorretos.'
+              : error.message === 'Email not confirmed'
+                ? 'Confirme seu e-mail antes de entrar (verifique sua caixa de entrada).'
+                : error.message,
+        };
+      }
+      return { ok: true };
+    }
+
     let accounts = readAccounts();
     if (accounts.length === 0) {
       accounts = await seedDemoAccounts();
@@ -153,12 +227,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (found.passwordHash !== hashed) {
       return { ok: false, error: 'Senha incorreta.' };
     }
-    const publicUser = toPublicUser(found);
-    setUser(publicUser);
+    setUser(toPublicUser(found));
     try {
       window.localStorage.setItem(SESSION_KEY, found.id);
     } catch {
-      // ignora erro de gravação
+      // ignora erro
     }
     return { ok: true };
   };
@@ -173,14 +246,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const email = params.email.trim().toLowerCase();
     const password = params.password;
 
-    if (name.length < 2) {
-      return { ok: false, error: 'Informe seu nome.' };
+    if (name.length < 2) return { ok: false, error: 'Informe seu nome.' };
+    if (!email.includes('@')) return { ok: false, error: 'Informe um e-mail válido.' };
+    if (password.length < 6) {
+      return { ok: false, error: 'A senha deve ter pelo menos 6 caracteres.' };
     }
-    if (!email.includes('@')) {
-      return { ok: false, error: 'Informe um e-mail válido.' };
-    }
-    if (password.length < 4) {
-      return { ok: false, error: 'A senha deve ter pelo menos 4 caracteres.' };
+
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { full_name: name },
+          emailRedirectTo:
+            typeof window !== 'undefined' ? window.location.origin : undefined,
+        },
+      });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+      if (!data.session) {
+        return {
+          ok: true,
+          info: 'Conta criada! Verifique seu e-mail para confirmar o acesso e depois clique em Entrar.',
+        };
+      }
+      return { ok: true };
     }
 
     const accounts = readAccounts();
@@ -196,14 +288,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       createdAt: new Date().toISOString(),
       passwordHash: await hashPassword(password),
     };
-
     writeAccounts([newAccount, ...accounts]);
-    const publicUser = toPublicUser(newAccount);
-    setUser(publicUser);
+    setUser(toPublicUser(newAccount));
     try {
       window.localStorage.setItem(SESSION_KEY, newAccount.id);
     } catch {
-      // ignora erro de gravação
+      // ignora erro
+    }
+    return { ok: true };
+  };
+
+  const loginWithGoogle = async () => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      return { ok: false, error: 'Supabase não configurado neste ambiente.' };
+    }
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo:
+          typeof window !== 'undefined' ? window.location.origin : undefined,
+      },
+    });
+    if (error) {
+      return {
+        ok: false,
+        error:
+          'Google OAuth ainda não está ativo no painel do Supabase. Ative em Authentication → Providers → Google.',
+      };
     }
     return { ok: true };
   };
@@ -227,28 +339,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
       writeAccounts([target, ...accounts]);
     }
-    const publicUser = toPublicUser(target);
-    setUser(publicUser);
+    setUser(toPublicUser(target));
     try {
       window.localStorage.setItem(SESSION_KEY, target.id);
     } catch {
-      // ignora erro de gravação
+      // ignora erro
     }
     return { ok: true };
   };
 
-  const logout = () => {
+  const logout = async () => {
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
     setUser(null);
     try {
       window.localStorage.removeItem(SESSION_KEY);
     } catch {
-      // ignora erro de remoção
+      // ignora erro
     }
   };
 
   return (
     <AuthContext.Provider
-      value={{ user, ready, login, register, loginWithGoogleDemo, logout }}
+      value={{
+        user,
+        ready,
+        isSupabaseMode,
+        login,
+        register,
+        loginWithGoogle,
+        loginWithGoogleDemo,
+        logout,
+      }}
     >
       {children}
     </AuthContext.Provider>

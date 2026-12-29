@@ -62,21 +62,40 @@ function formatPriceBr(value: number): string {
 
 export default function RelatorioPage() {
   const params = useParams<{ id: string }>();
-  const { settings, products, hydrated } = useSalon();
+  const { settings, products, hydrated, fetchAnalysisReportById } = useSalon();
   const [entry, setEntry] = useState<StoredAnalysisReport | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [showProNotes, setShowProNotes] = useState(false);
 
   useEffect(() => {
     if (!hydrated || !params?.id) return;
-    const found = getStoredReportById(
-      params.id,
-      settings.salon_id,
-      settings.services,
-    );
-    setEntry(found);
-    setLoaded(true);
-  }, [hydrated, params?.id, settings.salon_id, settings.services]);
+    let active = true;
+    (async () => {
+      const fromCloud = await fetchAnalysisReportById(params.id);
+      if (!active) return;
+      if (fromCloud) {
+        setEntry(fromCloud);
+        setLoaded(true);
+        return;
+      }
+      const found = getStoredReportById(
+        params.id,
+        settings.salon_id,
+        settings.services,
+      );
+      setEntry(found);
+      setLoaded(true);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [
+    hydrated,
+    params?.id,
+    settings.salon_id,
+    settings.services,
+    fetchAnalysisReportById,
+  ]);
 
   if (!loaded) {
     return (

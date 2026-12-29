@@ -69,7 +69,8 @@ function buildSearchUrl(product: ProductItem): string {
 }
 
 export default function CatalogoPage() {
-  const { settings, products, setProducts } = useSalon();
+  const { settings, products, upsertProduct, deleteProduct, toggleProductActive } =
+    useSalon();
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm());
   const [error, setError] = useState('');
@@ -109,7 +110,7 @@ export default function CatalogoPage() {
     }));
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     if (!form.name.trim() || !form.brand.trim()) {
@@ -144,24 +145,18 @@ export default function CatalogoPage() {
       active: form.active,
     };
 
-    const next = form.id
-      ? products.map((p) => (p.id === form.id ? item : p))
-      : [item, ...products];
-
-    setProducts(next);
+    await upsertProduct(item);
     setFormOpen(false);
     setFeedback(form.id ? 'Produto atualizado.' : 'Produto adicionado ao catálogo.');
     window.setTimeout(() => setFeedback(''), 2500);
   };
 
   const toggleActive = (id: string) => {
-    setProducts(
-      products.map((p) => (p.id === id ? { ...p, active: !p.active } : p)),
-    );
+    void toggleProductActive(id);
   };
 
   const handleDelete = (id: string) => {
-    setProducts(products.filter((p) => p.id !== id));
+    void deleteProduct(id);
     setFeedback('Produto removido.');
     window.setTimeout(() => setFeedback(''), 2500);
   };
