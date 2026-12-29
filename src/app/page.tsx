@@ -23,7 +23,7 @@ function formatDateBr(iso: string) {
 }
 
 export default function DashboardPage() {
-  const { settings, analyses, products } = useSalon();
+  const { settings, analyses, products, cloudSynced } = useSalon();
   const activeProducts = products.filter((p) => p.active).length;
 
   return (
@@ -121,7 +121,9 @@ export default function DashboardPage() {
               Análises recentes
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
-              Histórico fictício de demonstração
+              {cloudSynced
+                ? 'Histórico sincronizado na nuvem'
+                : 'Histórico fictício de demonstração'}
             </p>
           </div>
           <span
@@ -131,7 +133,9 @@ export default function DashboardPage() {
               color: 'var(--salon-primary)',
             }}
           >
-            Demonstração
+            {cloudSynced
+              ? `${analyses.length} ${analyses.length === 1 ? 'análise' : 'análises'}`
+              : 'Demonstração'}
           </span>
         </div>
 
